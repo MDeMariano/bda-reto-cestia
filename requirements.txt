@@ -2,3 +2,7 @@ pytest>=8.0
 python-dotenv>=1.0
 requests>=2.31
 # Add here the library of your service.
+opentelemetry-sdk[file-configuration]
+opentelemetry-instrumentation
+opentelemetry-distro
+opentelemetry-exporter-otlp

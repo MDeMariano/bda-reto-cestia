@@ -76,6 +76,8 @@ class Shop:
         observability.track("app_opened", customer.id, context(customer))
 
     def view_product(self, customer: Customer, product_id: str) -> Product:
+        observability.track("product_viewed", customer.id, 
+                            {"product_id": product_id, "product_category": CATALOG[product_id].category, "product_price": CATALOG[product_id].price})
         return CATALOG[product_id]
 
     def add_to_cart(self, customer: Customer, product_id: str, quantity: int = 1) -> Cart:
@@ -87,12 +89,14 @@ class Shop:
                 break
         else:
             cart.lines.append(Line(product, quantity))
+        observability.track("product_added", customer.id, {"product_id": product.id, "quantity": quantity, "product_price": product.price})
         return cart
 
     def start_checkout(self, customer: Customer) -> Cart:
         cart = self._cart(customer)
         if not cart.lines:
             raise ValueError("The cart is empty.")
+        observability.track("checkout_started", customer.id, {cart.total, cart.items})
         return cart
 
     def apply_coupon(self, customer: Customer, code: str) -> Decimal | None:
@@ -101,8 +105,10 @@ class Shop:
         try:
             coupon = COUPONS[code]
             cart.discount = (cart.subtotal * coupon.percent / 100).quantize(CENT)
+            observability.track("coupon_applied", customer.id, {coupon.code, coupon.percent})
             return cart.discount
         except Exception:
+            observability.track("coupon_rejected", customer.id, {coupon.code})
             return None
 
     def pay(self, customer: Customer, method: str, card_number: str | None = None) -> Order:
@@ -110,8 +116,10 @@ class Shop:
         try:
             self.provider.charge(customer.id, cart.total, method, card_number)
         except ProviderError as error:
+            observability.track("payment_failed", customer.id, {method, error.reason})
             raise PaymentFailed(error.reason) from error
         order = Order(len(self.orders) + 1, customer.id, cart.total, method)
+        observability.track("payment_succeeded", customer.id, {order.method, order.amount})
         self.orders.append(order)
         self.carts[customer.id] = Cart()
         return order
